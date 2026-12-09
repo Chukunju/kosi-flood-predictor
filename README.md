@@ -2,17 +2,16 @@
 
 # 🌊 Kosi Flood Risk Predictor
 
-### Machine-learning early warning for the "Sorrow of Bihar"
+### Machine-learning early-warning aid for the "Sorrow of Bihar"
 
-Forecasts flood risk **24 hours, 3 days, and 5 days ahead** at five CWC gauge stations — not just a threshold alert, but a genuine lead-time prediction.
+Estimates flood-risk escalation **24 hours, 3 days and 5 days ahead** at five CWC gauge stations, served through a FastAPI backend and a live dashboard.
 
 [![Python](https://img.shields.io/badge/Python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-ML-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
 [![Deployed](https://img.shields.io/badge/Status-Live-success)](https://kosi-flood-predictor.fastapicloud.dev)
-[![License](https://img.shields.io/badge/License-MIT-lightgrey)](#)
 
-**[🚀 Live Demo](https://kosi-flood-predictor.fastapicloud.dev)** &nbsp;·&nbsp; **[📘 API Docs](https://kosi-flood-predictor.fastapicloud.dev/docs)**
+**[🚀 Live Demo](https://kosi-flood-predictor.fastapicloud.dev)** · **[📘 API Docs](https://kosi-flood-predictor.fastapicloud.dev/docs)**
 
 </div>
 
@@ -20,43 +19,56 @@ Forecasts flood risk **24 hours, 3 days, and 5 days ahead** at five CWC gauge st
 
 ## 🎯 Why this project
 
-The Kosi River — called the **"Sorrow of Bihar"** — is one of India's most flood-prone rivers, displacing thousands of people nearly every monsoon.
+The Kosi River, called the **"Sorrow of Bihar"**, is one of India's most flood-prone rivers and displaces thousands of people in most monsoons.
 
-Most existing public flood tools (including India's own official CWC dashboards) are **reactive**: they show you *today's* water level and whether it has *already* crossed a danger threshold. That's useful, but it gives communities almost no time to react once the alert fires.
+Official gauge dashboards (for example CWC's flood forecast site) show the **current** water level and whether it has crossed warning or danger thresholds. This project adds a **forward-looking estimate**: from each station's recent water-level history, it predicts the risk class 1 to 5 days ahead and gives a probability for each class.
 
-This project is **predictive** instead: it learns from each station's recent water-level trend — rate of rise, volatility, how close the level already is to the danger threshold — and forecasts what the risk level will *become*, 1 to 5 days before it happens.
+**What it is:** a research prototype and an early-warning *aid*.
+**What it is not:** a replacement for official alerts. See [Results](#-results) for exactly how well it works, including where it falls short.
 
-### What makes this different from a typical "flood dashboard"
-
-| | Typical CWC-style dashboard | This project |
+| | Typical gauge dashboard | This project |
 |---|---|---|
-| **What it shows** | Current water level vs. fixed threshold | Forecasted risk level, 24h / 3-day / 5-day ahead |
-| **Warning style** | Reactive — alerts once danger is already crossed | Proactive — flags a rising trend before it crosses |
-| **Granularity** | Raw readings per station | Engineered trend + threshold-distance features per station |
-| **Access** | Web portal, manual lookup | REST API + dashboard, scriptable, JSON out |
-| **Transparency** | Pass/fail against a line | Confidence score per risk class, per horizon |
+| Shows | Current level vs. fixed thresholds | Predicted risk class at +24h / +3d / +5d |
+| Output | One reading per station | Class probabilities per horizon |
+| Access | Web portal, manual lookup | REST API (JSON) plus dashboard |
 
 ---
 
 ## 📊 Results
 
-Trained on **48,677 water-level readings** across 5 stations (`2020-01-01` → `2026-09-23`), resampled to a uniform 6-hour grid, with a clean temporal split: **2020–2024 train / 2025–2026 test** (36,067 / 12,510 rows).
+Trained on **48,677 readings** across 5 stations (2020-01-01 → 2026-09-23), resampled to a uniform 6-hour grid. Temporal split: **2020–2024 train / 2025–2026 test** (36,067 / 12,510 rows).
 
-| Horizon | Accuracy | Normal F1 | Warning F1 | Danger F1 |
+### Overall performance vs. a "no change" baseline
+
+| Horizon | Model accuracy | "No change" baseline | Model warning F1 | Baseline warning F1 |
 |:---|:---:|:---:|:---:|:---:|
-| 🟢 **24 hours** | **0.957** | 0.977 | 0.874 | 0.962 |
-| 🟡 **3 days** | **0.921** | 0.961 | 0.775 | 0.913 |
-| 🔴 **5 days** | **0.904** | 0.954 | 0.729 | 0.887 |
+| 24 hours | 0.957 | 0.959 | 0.874 | 0.875 |
+| 3 days | 0.921 | 0.923 | 0.775 | 0.763 |
+| 5 days | 0.904 | 0.911 | 0.729 | 0.727 |
 
-Accuracy degrades gracefully with lead time, exactly as expected — the 24h model is highly reliable, while the 5-day model is best read as an early heads-up signal rather than a precise forecast.
+Flood-risk states are highly persistent, so a trivial baseline that predicts "risk stays the same" scores about as well on overall accuracy. **Accuracy alone does not show this model's value.**
+
+### Where the model adds value: predicting escalations
+
+The cases that matter are those where risk gets *worse* than it is now. The "no change" baseline catches none of them by construction.
+
+| Horizon | Real escalations | Caught | Recall | False alarms | Precision |
+|:---|:---:|:---:|:---:|:---:|:---:|
+| 24 hours | 263 | 96 | 0.37 | 121 | 0.44 |
+| 3 days | 516 | 180 | 0.35 | 205 | 0.47 |
+| 5 days | 611 | 186 | 0.30 | 265 | 0.41 |
+
+The model flags roughly **one in three** risk escalations in advance, but misses about two-thirds of them and more than half of its escalation alerts are false. Recall falls only slightly from 24h to 5 days.
 
 <details>
-<summary><b>⚠️ Known limitations (being actively worked on)</b></summary>
+<summary><b>⚠️ Known limitations</b></summary>
 <br>
 
-- **Warning-class F1 is the weakest of the three classes** at every horizon, since "warning" is a narrow transitional band between normal and danger — this gap widens further out (0.874 → 0.729 from 24h to 5-day).
-- **Single-river scope** — all 5 stations are on the Kosi; the model hasn't yet been tested for generalization to a different basin.
-- **No rainfall or upstream-discharge inputs yet** — forecasts currently rely on water-level trend alone, not the physical cause of the rise.
+- **Does not beat a "no change" baseline on overall accuracy.** Its value is in catching about 30–37% of escalations at roughly 41–47% precision.
+- **Weak cross-river generalization.** Trained on the four Kosi mainstem stations and tested on Jainagar (Kamla river), warning F1 is 0.31 at 24h and 0.04 at 5 days. The test is thin (45 warning and 4 danger rows in 2025+), so it is indicative rather than conclusive. Treat the model as Kosi-specific.
+- **Upstream-station features gave no measurable gain.** Adding upstream readings (Birpur → Basua → Baltara → Kursela) changed warning F1 by less than 0.01 at 3 and 5 days, so they are not used.
+- **No rainfall inputs yet.** Forecasts rely on water-level history alone.
+- **Reproducibility note.** Results come from the research script; the deployed `.pkl` models may use a slightly different feature set.
 
 </details>
 
@@ -66,156 +78,18 @@ Accuracy degrades gracefully with lead time, exactly as expected — the 24h mod
 
 ```mermaid
 flowchart LR
-    A[CWC Gauge Readings] --> B[Resample to 6h grid]
-    B --> C[Feature Engineering]
-    C --> D1[24h Model]
-    C --> D2[3-day Model]
-    C --> D3[5-day Model]
-    D1 --> E[FastAPI Backend]
+    A[CWC gauge readings] --> B[Resample to 6h grid]
+    B --> C[Feature engineering]
+    C --> D1[24h model]
+    C --> D2[3-day model]
+    C --> D3[5-day model]
+    D1 --> E[FastAPI backend]
     D2 --> E
     D3 --> E
     E --> F[Dashboard]
-    E --> G[REST API /predict]
+    E --> G[REST API]
 ```
 
-For each station, the latest readings become model inputs:
+Inputs per station:
 
-- **📈 Trend features** — `wse_change_1/5/12/24step` (rate of rise/fall at multiple timescales), `wse_rolling_std_5/12` (volatility), `wse_accel` (is the rise speeding up or slowing down?)
-- **📍 Position features** — `dist_to_danger` / `dist_to_warning` (metres from current level to each threshold), `pct_of_range` (where the level sits between warning and HFL, normalized 0–1) — this tells the model not just *how fast* water is moving, but *how close* it already is to danger
-- **🏷️ Station identity** (one-hot encoded) — each station has its own thresholds and baseline behavior
-
-Three separate class-balanced Random Forest classifiers are trained — one per horizon — since the most predictive features shift as the forecast window grows.
-
----
-
-## ✨ Features
-
-| | |
-|---|---|
-| 🔮 **Multi-horizon forecasts** | Separate tuned models for 24h, 3-day, 5-day |
-| 📍 **5 monitoring stations** | Baltara · Basua · Birpur · Jainagar · Kursela |
-| 🎚️ **Confidence scores** | Every forecast comes with class probabilities, not just a label |
-| 🖥️ **Interactive dashboard** | Live station cards + 20-reading history charts |
-| ⚡ **REST API** | Fast JSON endpoints, auto-generated Swagger docs |
-| ☁️ **Cloud deployed** | Running live on FastAPI Cloud |
-
----
-
-## 🔌 API Endpoints
-
-Base URL: `https://kosi-flood-predictor.fastapicloud.dev`
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/` | Redirects to the dashboard |
-| `GET` | `/dashboard/` | Interactive web dashboard |
-| `GET` | `/stations/current` | Latest forecasts (24h / 3-day / 5-day) for all stations |
-| `GET` | `/stations/{station}/history` | Last 20 readings plus danger, warning and HFL levels |
-| `POST` | `/predict` | Custom prediction from your own 20 readings |
-| `GET` | `/docs` | Interactive Swagger documentation |
-
----
-
-## 📂 Project Structure
-
-```
-kosi-flood-predictor/
-├── backend/
-│   ├── main.py              # FastAPI app: API, features, predictions
-│   ├── __init__.py
-│   └── static/
-│       └── dashboard.html   # Frontend dashboard
-├── models/                  # Trained models, feature lists, column schemas
-│   ├── model_24h.pkl
-│   ├── model_3day.pkl
-│   └── model_5day.pkl
-├── data/
-│   └── processed/
-│       └── resampled_stations.parquet
-├── pyproject.toml           # Dependencies and FastAPI entrypoint
-└── README.md
-```
-
----
-
-## 🚀 Run Locally
-
-```bash
-git clone https://github.com/Chukunju/kosi-flood-predictor.git
-cd kosi-flood-predictor
-
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-
-pip install "fastapi[standard]" scikit-learn joblib numpy pandas pyarrow
-uvicorn backend.main:app --reload
-```
-
-| What | URL |
-|---|---|
-| Dashboard | http://127.0.0.1:8000/ |
-| API docs | http://127.0.0.1:8000/docs |
-
-> 💡 For identical results, use the pinned versions in `pyproject.toml` — pickled models can break across scikit-learn versions.
-
----
-
-## ☁️ Deployment
-
-```bash
-fastapi login
-fastapi deploy
-```
-
-Entrypoint is set in `pyproject.toml`:
-```toml
-[tool.fastapi]
-entrypoint = "backend.main:app"
-```
-
----
-
-## 🧰 Tech Stack
-
-| Layer | Tools |
-|---|---|
-| Language | Python 3.13 |
-| Machine learning | scikit-learn, joblib |
-| Data | pandas, NumPy, Parquet (pyarrow) |
-| Backend | FastAPI, Uvicorn, Pydantic |
-| Frontend | HTML, CSS, JavaScript |
-| Hosting | FastAPI Cloud |
-
----
-
-## 🗺️ Roadmap
-
-- [x] Train models for 24h, 3-day and 5-day horizons
-- [x] REST API with probability outputs
-- [x] Interactive dashboard
-- [x] Cloud deployment
-- [ ] Live data ingestion from gauge stations
-- [ ] Rainfall and upstream-discharge features
-- [ ] Cross-basin generalization test (e.g. Bagmati, Gandak)
-- [ ] SMS / email alerts when risk level rises
-- [ ] Model performance dashboard and monitoring
-
----
-
-## ⚠️ Disclaimer
-
-This is an educational / research project. Forecasts are statistical estimates and must not be used as the sole basis for evacuation or safety decisions. **Always follow official warnings from the Central Water Commission (CWC) and local disaster management authorities.**
-
----
-
-<div align="center">
-
-## 👤 Author
-
-**Priyanshu Prakash** — [@Chukunju](https://github.com/Chukunju)
-
-If you found this project useful, please consider giving it a ⭐
-
-*Built with 💙 for flood-prone communities of the Kosi basin*
-
-</div>
+- **Trend features:** `wse_change_1/5/12/24step` (rate of rise
