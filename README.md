@@ -92,4 +92,121 @@ flowchart LR
 
 Inputs per station:
 
-- **Trend features:** `wse_change_1/5/12/24step` (rate of rise
+- **Trend features:** `wse_change_1/5/12/24step` (rate of rise or fall), `wse_rolling_std_5/12` (volatility), `wse_accel` (acceleration)
+- **Position features:** `dist_to_danger`, `dist_to_warning` (metres to each threshold), `pct_of_range` (position between warning level and highest flood level)
+- **Station identity** (one-hot encoded)
+
+Three class-balanced Random Forest classifiers are trained, one per horizon.
+
+---
+
+## ✨ Features
+
+| | |
+|---|---|
+| 🔮 **Multi-horizon forecasts** | Separate models for 24h, 3-day and 5-day |
+| 📍 **5 stations** | Birpur · Basua · Baltara · Kursela (Kosi) and Jainagar (Kamla) |
+| 🎚️ **Confidence scores** | Class probabilities with every forecast |
+| 🖥️ **Dashboard** | Station cards and 20-reading history charts |
+| ⚡ **REST API** | JSON endpoints with Swagger docs |
+| ☁️ **Cloud deployed** | Live on FastAPI Cloud |
+
+---
+
+## 🔌 API Endpoints
+
+Base URL: `https://kosi-flood-predictor.fastapicloud.dev`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/` | Redirects to the dashboard |
+| `GET` | `/dashboard/` | Interactive web dashboard |
+| `GET` | `/stations/current` | Latest forecasts (24h / 3-day / 5-day) for all stations |
+| `GET` | `/stations/{station}/history` | Last 20 readings plus danger, warning and HFL levels |
+| `POST` | `/predict` | Custom prediction from your own 20 readings |
+| `GET` | `/docs` | Swagger documentation |
+
+---
+
+## 📂 Project Structure
+
+```
+kosi-flood-predictor/
+├── backend/
+│   ├── main.py              # FastAPI app: API, features, predictions
+│   ├── __init__.py
+│   └── static/dashboard.html
+├── models/                  # Trained models and column schemas
+│   ├── model_24h.pkl
+│   ├── model_3day.pkl
+│   └── model_5day.pkl
+├── data/processed/resampled_stations.parquet
+├── notebook/                # Exploration, preprocessing, experiments
+├── pyproject.toml
+└── README.md
+```
+
+---
+
+## 🚀 Run Locally
+
+```bash
+git clone https://github.com/Chukunju/kosi-flood-predictor.git
+cd kosi-flood-predictor
+
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+pip install "fastapi[standard]" scikit-learn joblib numpy pandas pyarrow
+uvicorn backend.main:app --reload
+```
+
+Dashboard: http://127.0.0.1:8000/ · API docs: http://127.0.0.1:8000/docs
+
+> Use the pinned versions in `pyproject.toml`; pickled models can break across scikit-learn versions.
+
+## ☁️ Deployment
+
+```bash
+fastapi login
+fastapi deploy
+```
+
+## 🧰 Tech Stack
+
+Python 3.13 · scikit-learn · joblib · pandas · NumPy · pyarrow · FastAPI · Uvicorn · Pydantic · HTML/CSS/JS · FastAPI Cloud
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Train models for 24h, 3-day and 5-day horizons
+- [x] REST API with probability outputs
+- [x] Interactive dashboard
+- [x] Cloud deployment
+- [x] Compare against a "no change" baseline
+- [x] Upstream-station features (tested, no meaningful gain)
+- [x] Cross-river generalization test (Kosi → Kamla; weak, see limitations)
+- [ ] Lower alert threshold to trade precision for escalation recall
+- [ ] Rainfall features (IMD gridded data)
+- [ ] Live data ingestion from gauge stations
+- [ ] SMS / email alerts when risk level rises
+- [ ] Model performance dashboard and monitoring
+
+---
+
+## ⚠️ Disclaimer
+
+This is an educational / research project. Forecasts are statistical estimates and must not be used as the sole basis for evacuation or safety decisions. **Always follow official warnings from the Central Water Commission (CWC) and local disaster management authorities.**
+
+---
+
+<div align="center">
+
+**Priyanshu Prakash** · [@Chukunju](https://github.com/Chukunju)
+
+If you found this useful, please consider giving it a ⭐
+
+*Built for flood-prone communities of the Kosi basin*
+
+</div>
