@@ -21,54 +21,59 @@ Estimates flood-risk escalation **24 hours, 3 days and 5 days ahead** at five CW
 
 The Kosi River, called the **"Sorrow of Bihar"**, is one of India's most flood-prone rivers and displaces thousands of people in most monsoons.
 
-Official gauge dashboards (for example CWC's flood forecast site) show the **current** water level and whether it has crossed warning or danger thresholds. This project adds a **forward-looking estimate**: from each station's recent water-level history, it predicts the risk class 1 to 5 days ahead and gives a probability for each class.
+Official gauge dashboards (for example CWC's flood forecast site) show the **current** water level and whether it has crossed warning or danger thresholds. This project adds a **forward-looking estimate**: from each station's recent water-level history, it predicts the risk class 1 to 5 days ahead and reports an **escalation score**, a number between 0 and 1 for how likely risk is to get worse than it is now.
 
 **What it is:** a research prototype and an early-warning *aid*.
-**What it is not:** a replacement for official alerts. See [Results](#-results) for exactly how well it works, including where it falls short.
+**What it is not:** a replacement for official alerts. See [Results](#-results) for how well it works, including where it falls short.
 
 | | Typical gauge dashboard | This project |
 |---|---|---|
 | Shows | Current level vs. fixed thresholds | Predicted risk class at +24h / +3d / +5d |
-| Output | One reading per station | Class probabilities per horizon |
+| Output | One reading per station | Class probabilities and an escalation score per horizon |
+| Sensitivity | Fixed thresholds | Adjustable alert threshold (`?sensitivity=` or `?threshold=`) |
 | Access | Web portal, manual lookup | REST API (JSON) plus dashboard |
 
 ---
 
 ## 📊 Results
 
-Trained on **48,677 readings** across 5 stations (2020-01-01 → 2026-09-23), resampled to a uniform 6-hour grid. Temporal split: **2020–2024 train / 2025–2026 test** (36,067 / 12,510 rows).
+Evaluated on the deployed feature set. Temporal split: train before 2024, validation 2024, **test 2025-01 → 2026-09 (12,510 readings)**. Data is resampled to a 6-hour grid. The live models are refit on all data after this evaluation.
 
-### Overall performance vs. a "no change" baseline
+### Overall accuracy vs. a "no change" baseline
 
 | Horizon | Model accuracy | "No change" baseline | Model warning F1 | Baseline warning F1 |
 |:---|:---:|:---:|:---:|:---:|
-| 24 hours | 0.957 | 0.959 | 0.874 | 0.875 |
-| 3 days | 0.921 | 0.923 | 0.775 | 0.763 |
-| 5 days | 0.904 | 0.911 | 0.729 | 0.727 |
+| 24 hours | 0.960 | 0.959 | 0.880 | 0.875 |
+| 3 days | 0.921 | 0.923 | 0.773 | 0.763 |
+| 5 days | 0.904 | 0.911 | 0.731 | 0.727 |
 
-Flood-risk states are highly persistent, so a trivial baseline that predicts "risk stays the same" scores about as well on overall accuracy. **Accuracy alone does not show this model's value.**
+Flood-risk states are highly persistent, so a "risk stays the same" baseline matches the model on overall accuracy. **The model's value is in escalation alerts**, not in overall accuracy.
 
-### Where the model adds value: predicting escalations
+### Escalation alerts (risk gets worse than it is now)
 
-The cases that matter are those where risk gets *worse* than it is now. The "no change" baseline catches none of them by construction.
+An alert fires when the escalation score is at or above the threshold. Lower thresholds catch more escalations but raise more false alarms.
 
-| Horizon | Real escalations | Caught | Recall | False alarms | Precision |
-|:---|:---:|:---:|:---:|:---:|:---:|
-| 24 hours | 263 | 96 | 0.37 | 121 | 0.44 |
-| 3 days | 516 | 180 | 0.35 | 205 | 0.47 |
-| 5 days | 611 | 186 | 0.30 | 265 | 0.41 |
+| Horizon | Real escalations | Setting | Recall | Precision |
+|:---|:---:|:---|:---:|:---:|
+| 24 hours | 263 | `balanced` (0.5) | 0.34 | 0.47 |
+| 24 hours | 263 | `sensitive` (0.2) | 0.64 | 0.26 |
+| 3 days | 516 | `balanced` (0.5) | 0.36 | 0.47 |
+| 3 days | 516 | `sensitive` (0.2) | 0.65 | 0.24 |
+| 5 days | 611 | `balanced` (0.5) | 0.34 | 0.42 |
+| 5 days | 611 | `sensitive` (0.2) | 0.76 | 0.23 |
 
-The model flags roughly **one in three** risk escalations in advance, but misses about two-thirds of them and more than half of its escalation alerts are false. Recall falls only slightly from 24h to 5 days.
+Escalations are rare (2–5% of readings), so a precision of 0.23–0.26 is roughly 5–12x better than random alerting, but most alerts at the sensitive setting are still false alarms. Counts are per 6-hour reading, not per flood event. The escalation score is not a calibrated probability.
 
 <details>
 <summary><b>⚠️ Known limitations</b></summary>
 <br>
 
-- **Does not beat a "no change" baseline on overall accuracy.** Its value is in catching about 30–37% of escalations at roughly 41–47% precision.
-- **Weak cross-river generalization.** Trained on the four Kosi mainstem stations and tested on Jainagar (Kamla river), warning F1 is 0.31 at 24h and 0.04 at 5 days. The test is thin (45 warning and 4 danger rows in 2025+), so it is indicative rather than conclusive. Treat the model as Kosi-specific.
-- **Upstream-station features gave no measurable gain.** Adding upstream readings (Birpur → Basua → Baltara → Kursela) changed warning F1 by less than 0.01 at 3 and 5 days, so they are not used.
+- **Does not beat a "no change" baseline on overall accuracy.** Its value is in escalation alerts: about one in three escalations at the default setting, roughly two in three at `sensitive`, at the false-alarm rates shown above.
+- **Stations already at danger level** get no escalation alert, since nothing is worse than danger. The API returns a note for these.
+- **Weak cross-river generalization** (research experiment). Trained on the four Kosi mainstem stations and tested on Jainagar (Kamla river), warning F1 was 0.31 at 24h and 0.04 at 5 days. The test is thin (45 warning and 4 danger rows), so it is indicative rather than conclusive.
+- **Upstream-station features gave no measurable gain** (research experiment): warning F1 changed by less than 0.01 at 3 and 5 days.
 - **No rainfall inputs yet.** Forecasts rely on water-level history alone.
-- **Reproducibility note.** Results come from the research script; the deployed `.pkl` models may use a slightly different feature set.
+- **Minor data gaps:** about 0.35% of readings are followed by a gap longer than 6 hours, so a small share of "N steps ahead" labels are slightly off.
 
 </details>
 
@@ -90,13 +95,13 @@ flowchart LR
     E --> G[REST API]
 ```
 
-Inputs per station:
+Inputs per station, computed from the latest 20 readings:
 
-- **Trend features:** `wse_change_1/5/12/24step` (rate of rise or fall), `wse_rolling_std_5/12` (volatility), `wse_accel` (acceleration)
-- **Position features:** `dist_to_danger`, `dist_to_warning` (metres to each threshold), `pct_of_range` (position between warning level and highest flood level)
+- **Trend features:** `wse_change_1/4/12/19step` (rate of rise or fall), `wse_rolling_std_4/20` (volatility)
+- **Position features:** `dist_to_warning_boundary`, `dist_to_danger_boundary` (metres to each threshold)
 - **Station identity** (one-hot encoded)
 
-Three class-balanced Random Forest classifiers are trained, one per horizon.
+Three class-balanced Random Forest classifiers are trained, one per horizon. The **escalation score** is the total predicted probability of a risk class worse than the station's current class.
 
 ---
 
@@ -106,14 +111,14 @@ Three class-balanced Random Forest classifiers are trained, one per horizon.
 |---|---|
 | 🔮 **Multi-horizon forecasts** | Separate models for 24h, 3-day and 5-day |
 | 📍 **5 stations** | Birpur · Basua · Baltara · Kursela (Kosi) and Jainagar (Kamla) |
-| 🎚️ **Confidence scores** | Class probabilities with every forecast |
+| 🎚️ **Escalation score and alerts** | Adjustable sensitivity per request |
 | 🖥️ **Dashboard** | Station cards and 20-reading history charts |
 | ⚡ **REST API** | JSON endpoints with Swagger docs |
 | ☁️ **Cloud deployed** | Live on FastAPI Cloud |
 
 ---
 
-## 🔌 API Endpoints
+## 🔌 API
 
 Base URL: `https://kosi-flood-predictor.fastapicloud.dev`
 
@@ -121,10 +126,35 @@ Base URL: `https://kosi-flood-predictor.fastapicloud.dev`
 |---|---|---|
 | `GET` | `/` | Redirects to the dashboard |
 | `GET` | `/dashboard/` | Interactive web dashboard |
-| `GET` | `/stations/current` | Latest forecasts (24h / 3-day / 5-day) for all stations |
+| `GET` | `/stations/current` | Latest forecasts for all stations |
 | `GET` | `/stations/{station}/history` | Last 20 readings plus danger, warning and HFL levels |
 | `POST` | `/predict` | Custom prediction from your own 20 readings |
 | `GET` | `/docs` | Swagger documentation |
+
+### Alert sensitivity
+
+`/stations/current` and `/predict` accept:
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `sensitivity` | `balanced` (0.5), `sensitive` (0.2) | Preset alert threshold. Overrides `threshold`. |
+| `threshold` | 0.0 – 1.0 | Custom: alert when the escalation score is at or above this value. Default 0.5. |
+
+Each horizon in the response includes:
+
+```json
+"24h": {
+  "predicted_risk": "normal",
+  "confidence": 0.641,
+  "escalation_probability": 0.359,
+  "escalation_alert": true,
+  "threshold_used": 0.2
+}
+```
+
+`escalation_probability` is an uncalibrated score. Stations already at danger level return `0.0` and a `note` field instead.
+
+Example: `GET /stations/current?sensitivity=sensitive`
 
 ---
 
@@ -136,12 +166,9 @@ kosi-flood-predictor/
 │   ├── main.py              # FastAPI app: API, features, predictions
 │   ├── __init__.py
 │   └── static/dashboard.html
-├── models/                  # Trained models and column schemas
-│   ├── model_24h.pkl
-│   ├── model_3day.pkl
-│   └── model_5day.pkl
+├── models/                  # Trained models, feature lists, column schemas
 ├── data/processed/resampled_stations.parquet
-├── notebook/                # Exploration, preprocessing, experiments
+├── notebook/                # Exploration, preprocessing, retrain_models.py
 ├── pyproject.toml
 └── README.md
 ```
@@ -162,6 +189,8 @@ uvicorn backend.main:app --reload
 ```
 
 Dashboard: http://127.0.0.1:8000/ · API docs: http://127.0.0.1:8000/docs
+
+To retrain the models: `cd notebook && python retrain_models.py`
 
 > Use the pinned versions in `pyproject.toml`; pickled models can break across scikit-learn versions.
 
@@ -185,13 +214,16 @@ Python 3.13 · scikit-learn · joblib · pandas · NumPy · pyarrow · FastAPI �
 - [x] Interactive dashboard
 - [x] Cloud deployment
 - [x] Compare against a "no change" baseline
+- [x] Escalation score with adjustable alert sensitivity
+- [x] Validation-based threshold evaluation (train / 2024 validation / 2025+ test)
 - [x] Upstream-station features (tested, no meaningful gain)
-- [x] Cross-river generalization test (Kosi → Kamla; weak, see limitations)
-- [ ] Lower alert threshold to trade precision for escalation recall
+- [x] Cross-river generalization test (Kosi → Kamla; weak)
 - [ ] Rainfall features (IMD gridded data)
+- [ ] Event-level evaluation (hit rate per flood event, not per reading)
+- [ ] Dashboard display of escalation alerts
 - [ ] Live data ingestion from gauge stations
 - [ ] SMS / email alerts when risk level rises
-- [ ] Model performance dashboard and monitoring
+- [ ] Model performance monitoring
 
 ---
 
